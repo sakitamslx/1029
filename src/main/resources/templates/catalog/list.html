@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>访问API</title>
+    <meta name="renderer" content="webkit">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <link rel="stylesheet" href="/lib/layui-v2.6.3/css/layui.css" media="all">
+    <link rel="stylesheet" href="/css/public.css" media="all">
+    <style>
+        .page-wrap{padding:12px;}
+        .name-badge{display:inline-block;padding:0 8px;height:22px;line-height:22px;border-radius:2px;background:#1E9FFF;color:#fff;}
+        .url-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;}
+    </style>
+</head>
+<body>
+<div class="layuimini-container">
+    <div class="layuimini-main page-wrap">
+
+        <fieldset class="table-search-fieldset">
+            <legend>目录搜索</legend>
+            <div style="margin: 10px">
+                <form class="layui-form layui-form-pane" action="">
+                    <div class="layui-form-item">
+                        <div class="layui-inline" style="min-width:360px">
+                            <label class="layui-form-label">关键字</label>
+                            <div class="layui-input-inline" style="width:260px"><input id="kw" type="text" placeholder="按服务名/类型/URL 过滤" autocomplete="off" class="layui-input"></div>
+                        </div>
+                        <div class="layui-inline">
+                            <button type="submit" class="layui-btn layui-btn-primary" lay-submit lay-filter="data-search-btn">
+                                <i class="layui-icon">&#xe615;</i> 搜 索
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </fieldset>
+
+        <script type="text/html" id="toolbarDemo">
+            <div class="layui-btn-container">
+                <a class="layui-btn layui-btn-normal layui-btn-sm" href="/overview">概况</a>
+                <button class="layui-btn layui-btn-normal layui-btn-sm" lay-event="add">添加</button>
+                <button class="layui-btn layui-btn-sm layui-btn-danger" lay-event="delete">删除</button>
+                <a class="layui-btn layui-btn-warm layui-btn-sm" href="/swift">Swift 对象存储</a>
+                <a class="layui-btn layui-btn-sm" href="/compute">计算 (Nova)</a>
+                <a class="layui-btn layui-btn-sm" href="/volume">卷 (Cinder)</a>
+                <a class="layui-btn layui-btn-sm" href="/network">网络 (Neutron)</a>
+            </div>
+        </script>
+
+        <table class="layui-hide" id="currentTableId" lay-filter="currentTableFilter"></table>
+    </div>
+</div>
+
+<script src="/lib/layui-v2.6.3/layui.js"></script>
+<script th:inline="none">
+    layui.use(['form','table','util'], function(){
+        var form = layui.form, table = layui.table, util = layui.util;
+
+        table.render({
+            elem: '#currentTableId',
+            url: '/catalog/list.json',
+            method: 'get',
+            toolbar: '#toolbarDemo',
+            defaultToolbar: ['filter','exports','print',{title:'提示',layEvent:'LAYTABLE_TIPS',icon:'layui-icon-tips'}],
+            page: false,                  // ✅ 和视频一致：不分页
+            limit: 1000,
+            skin: 'line',
+            cols: [[
+                {field: 'name', title: '服务', minWidth: 180, templet: function(d){
+                        return '<span class="name-badge">'+ (d.name || '') +'</span>';
+                    }},
+                {field: 'primaryUrl', title: '服务端点', minWidth: 420, sort: true, templet: function(d){
+                        var url = d.primaryUrl || (d.allUrls && d.allUrls[0]) || '';
+                        return '<span class="url-text" title="'+ util.escape(url) +'">'+ util.escape(url) +'</span>';
+                    }}
+            ]]
+        });
+
+        // 按关键字过滤
+        form.on('submit(data-search-btn)', function(){
+            var kw = document.getElementById('kw').value || '';
+            table.reload('currentTableId', { where:{ keyword: kw }, page:{curr:1} });
+            return false;
+        });
+
+        // 工具栏示例
+        layui.table.on('toolbar(currentTableFilter)', function (obj) {
+            if (obj.event === 'add')      layer.msg('示例：添加');
+            else if (obj.event === 'delete') layer.msg('示例：删除（请自行接入）');
+        });
+    });
+</script>
+</body>
+</html>

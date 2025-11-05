@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>计算 (Nova)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/lib/layui-v2.6.3/css/layui.css" media="all">
+    <link rel="stylesheet" href="/css/public.css" media="all">
+    <style>
+        .page{padding:12px}
+        .muted{color:#999}
+        .toolbar{margin-bottom:10px}
+    </style>
+</head>
+<body>
+<div class="layuimini-container">
+<div class="layuimini-main page">
+    <div class="toolbar">
+        <button class="layui-btn" id="btnCreate">新建实例</button>
+    </div>
+    <table class="layui-hide" id="tbl" lay-filter="tblFilter"></table>
+</div>
+</div>
+
+<script src="/lib/layui-v2.6.3/layui.js"></script>
+<script th:inline="none">
+layui.use(['table','util','layer','form'], function(){
+  const table = layui.table, util = layui.util, layer = layui.layer, $ = layui.$, form = layui.form;
+
+  function act(url, data){
+    return $.post(url, data).done(function(resp){
+      if(resp.code===0){ layer.msg('操作成功'); table.reload('tbl'); }
+      else layer.msg(resp.msg||'失败');
+    });
+  }
+
+  table.render({
+    elem:'#tbl',
+    url:'/compute/servers',
+    method:'get',
+    page:false,
+    cols:[[
+      {field:'name', title:'名称', minWidth:160},
+      {field:'id', title:'ID', minWidth:240},
+      {field:'status', title:'状态', width:100},
+      {field:'flavorName', title:'规格', width:150, templet:d=> d.flavorName||d.flavorId||''},
+      {field:'imageName', title:'镜像', width:180, templet:d=> d.imageName||d.imageId||''},
+      {field:'ips', title:'IP', minWidth:180, templet:d=> (d.ips||[]).join(', ')},
+      {field:'created', title:'创建时间', width:170},
+      {title:'操作', width:320, templet:d=>{
+        return `
+          <div class="layui-btn-container">
+            <button class="layui-btn layui-btn-xs" lay-event="start">启动</button>
+            <button class="layui-btn layui-btn-warm layui-btn-xs" lay-event="stop">关机</button>
+            <button class="layui-btn layui-btn-primary layui-btn-xs" lay-event="rebootSoft">重启(软)</button>
+            <button class="layui-btn layui-btn-normal layui-btn-xs" lay-event="rebootHard">重启(硬)</button>
+            <button class="layui-btn layui-btn-danger layui-btn-xs" lay-event="del">删除</button>
+          </div>`
+      }}
+    ]]
+  });
+
+  table.on('tool(tblFilter)', function(obj){
+    const id = obj.data.id;
+    if(obj.event==='start') act(`/compute/server/${id}/start`);
+    else if(obj.event==='stop') act(`/compute/server/${id}/stop`);
+    else if(obj.event==='rebootSoft') act(`/compute/server/${id}/reboot`, {type:'SOFT'});
+    else if(obj.event==='rebootHard') act(`/compute/server/${id}/reboot`, {type:'HARD'});
+    else if(obj.event==='del') $.ajax({url:`/compute/server/${id}`, type:'DELETE'}).done(function(resp){
+      if(resp.code===0){ layer.msg('已删除'); table.reload('tbl'); } else layer.msg(resp.msg||'失败');
+    });
+  });
+
+  // 新建实例
+  $('#btnCreate').on('click', function(){
+    $.get('/compute/meta', function(resp){
+      if(resp.code!==0){ layer.msg(resp.msg||'加载失败'); return; }
+      const data = resp.data||{};
+      const html = `
+        <div style="padding:12px 16px;">
+          <div class="layui-form" lay-filter="frm">
+            <div class="layui-form-item">
+              <label class="layui-form-label">名称</label>
+              <div class="layui-input-block"><input id="c_name" class="layui-input" placeholder="如 demo-vm"></div>
+            </div>
+            <div class="layui-form-item">
+              <label class="layui-form-label">镜像</label>
+              <div class="layui-input-block"><select id="c_image"></select></div>
+            </div>
+            <div class="layui-form-item">
+              <label class="layui-form-label">规格</label>
+              <div class="layui-input-block"><select id="c_flavor"></select></div>
+            </div>
+            <div class="layui-form-item">
+              <label class="layui-form-label">网络</label>
+              <div class="layui-input-block"><select id="c_net"></select></div>
+            </div>
+            <div class="layui-form-item">
+              <label class="layui-form-label">密钥(可选)</label>
+              <div class="layui-input-block"><input id="c_key" class="layui-input" placeholder="已有 keypair 名称"></div>
+            </div>
+          </div>
+        </div>`;
+      const idx = layer.open({type:1, title:'新建实例', area:['520px','420px'], content: html, btn:['创建','取消'], yes:function(){
+        const name = $('#c_name').val();
+        const imageId = $('#c_image').val();
+        const flavorId = $('#c_flavor').val();
+        const networkId = $('#c_net').val();
+        const keypair = $('#c_key').val();
+        if(!name||!imageId||!flavorId||!networkId){ layer.msg('请填写完整'); return; }
+        $.post('/compute/create', {name, imageId, flavorId, networkId, keypair}).done(function(r){
+          if(r.code===0){ layer.msg('已创建'); layer.close(idx); table.reload('tbl'); }
+          else layer.msg(r.msg||'失败');
+        })
+      }});
+      // 填充下拉
+      function fill(sel, arr){ const el = $(sel); el.empty(); (arr||[]).forEach(it=> el.append(`<option value="${it.id}">${it.name||it.id}</option>`)); }
+      fill('#c_image', data.images); fill('#c_flavor', data.flavors); fill('#c_net', data.networks); form.render('select');
+    });
+  });
+});
+</script>
+</body>
+</html>

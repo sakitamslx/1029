@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>概况</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/lib/layui-v2.6.3/css/layui.css" media="all">
+    <link rel="stylesheet" href="/css/public.css" media="all">
+    <style>
+        .layout{display:flex;min-height:100vh}
+        .sider{width:200px;background:#f7f7f7;border-right:1px solid #eee}
+        .sider .logo{padding:16px;text-align:center;font-weight:600}
+        .sider a{display:block;padding:10px 16px;color:#333;text-decoration:none}
+        .sider a:hover,.sider a.active{background:#e6f7ff;color:#1e9fff}
+        .page{padding:12px;flex:1}
+        .card{border:1px solid #eee;border-radius:6px;padding:12px;margin-bottom:12px}
+        .hd{font-weight:600;margin-bottom:8px}
+        .row{display:flex;flex-wrap:wrap}
+        .col{flex:1 1 260px;min-width:260px;padding:8px}
+        .kv{display:flex;justify-content:space-between;margin:6px 0;color:#555}
+        .num{font-weight:600;color:#222}
+        .muted{color:#999}
+        .pie{width:220px;height:160px}
+        .usage{display:flex;align-items:center;gap:8px}
+        .usage b{margin-right:6px}
+    </style>
+</head>
+<body>
+<div class="layout">
+  <div class="sider">
+    <div class="logo">控制台</div>
+    <a class="active" href="/overview">概况</a>
+    <a href="/swift">对象存储</a>
+    <a href="/compute">计算</a>
+    <a href="/volume">卷</a>
+    <a href="/network">网络</a>
+    <a href="/catalog/list">访问 API</a>
+  </div>
+  <div class="page">
+
+    <div class="card">
+        <div class="hd">计算（Nova）</div>
+        <div class="row">
+            <div class="col"><div class="kv"><span>实例（Instances）</span><span class="num" id="inst"></span></div><div id="pie-inst" class="pie"></div></div>
+            <div class="col"><div class="kv"><span>vCPU</span><span class="num" id="cores"></span></div><div id="pie-cores" class="pie"></div></div>
+            <div class="col"><div class="kv"><span>内存（MB）</span><span class="num" id="ram"></span></div><div id="pie-ram" class="pie"></div></div>
+            <div class="col"><div class="kv"><span>浮动IP</span><span class="num" id="fips"></span></div><div id="pie-fips" class="pie"></div></div>
+            <div class="col"><div class="kv"><span>安全组</span><span class="num" id="secg"></span></div><div id="pie-secg" class="pie"></div></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="hd">卷（Cinder）</div>
+        <div class="row">
+            <div class="col"><div class="kv"><span>卷数量</span><span class="num" id="vols"></span></div><div id="pie-vols" class="pie"></div></div>
+            <div class="col"><div class="kv"><span>卷容量（GB）</span><span class="num" id="gbs"></span></div><div id="pie-gbs" class="pie"></div></div>
+            <div class="col"><div class="kv"><span>快照数量</span><span class="num" id="snaps"></span></div><div id="pie-snaps" class="pie"></div></div>
+        </div>
+        <div class="muted">（实际使用/配额，如无配额则仅显示实际）</div>
+    </div>
+
+    <div class="card">
+        <div class="hd">网络（Neutron）</div>
+        <div class="row">
+            <div class="col"><div class="kv"><span>网络</span><span class="num" id="nets"></span></div><div id="pie-nets" class="pie"></div></div>
+            <div class="col"><div class="kv"><span>路由</span><span class="num" id="routers"></span></div><div id="pie-routers" class="pie"></div></div>
+            <div class="col"><div class="kv"><span>端口</span><span class="num" id="ports"></span></div><div id="pie-ports" class="pie"></div></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="hd">使用情况摘要</div>
+        <div class="usage">
+            <b>日期范围</b>
+            <input type="text" id="range" class="layui-input" style="width:260px;">
+            <button id="btnRange" class="layui-btn">查询</button>
+            <span id="usageMsg" class="muted"></span>
+        </div>
+        <div class="row" style="margin-top:8px">
+            <div class="col"><div class="kv"><span>vCPU Hours</span><span class="num" id="u_vcpu"></span></div></div>
+            <div class="col"><div class="kv"><span>RAM MB Hours</span><span class="num" id="u_ram"></span></div></div>
+            <div class="col"><div class="kv"><span>Total Hours</span><span class="num" id="u_total"></span></div></div>
+            <div class="col"><div class="kv"><span>实例数</span><span class="num" id="u_srv"></span></div></div>
+        </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/lib/layui-v2.6.3/layui.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script th:inline="none">
+const $ = layui.$;
+function pct(u,l){ if(l==null || l<=0) return 0; return Math.min(100, Math.round((u||0)*100/l)); }
+function fmtLimit(limit){
+  if(limit==null) return '';
+  if(Number(limit) < 0) return '∞';
+  return String(limit);
+}
+function fillPair(id, used, limit){
+  const limText = fmtLimit(limit);
+  const text = limText ? (String(used||0)+' / '+limText) : String(used||0);
+  $('#'+id).text(text);
+  $('#'+id+'Bar').css('width', pct(used, limit)+'%');
+}
+
+function drawPie(domId, used, limit){
+  const el = document.getElementById(domId); if(!el) return;
+  const chart = echarts.init(el);
+  const hasLimit = (limit!=null && Number(limit)>=0);
+  const remain = hasLimit ? Math.max(0, Number(limit) - Number(used||0)) : 0;
+  const data = hasLimit ? [
+    {value: used||0, name:'已用'},
+    {value: remain, name:'剩余'}
+  ] : [ {value: used||0, name:'已用'} ];
+  chart.setOption({
+    tooltip: {trigger:'item'},
+    legend: {bottom:0},
+    series: [{
+      type:'pie', radius:['50%','70%'], avoidLabelOverlap:false,
+      label:{show:false}, labelLine:{show:false},
+      data:data
+    }]
+  });
+}
+
+$.get('/overview/data', function(resp){
+  if(resp.code!==0){ layui.layer.msg(resp.msg||'加载失败'); return; }
+  const d = resp.data || {};
+  fillPair('inst', d.instancesUsed, d.instancesLimit);
+  fillPair('cores', d.coresUsed, d.coresLimit);
+  fillPair('ram', d.ramUsedMB, d.ramLimitMB);
+  fillPair('fips', d.floatingIpsUsed, d.floatingIpsLimit);
+  fillPair('secg', d.securityGroupsUsed, d.securityGroupsLimit);
+
+  fillPair('vols', d.volumesUsed, d.volumesLimit);
+  fillPair('gbs', d.gigabytesUsed, d.gigabytesLimit);
+  fillPair('snaps', d.snapshotsUsed, d.snapshotsLimit);
+
+  const netsLim = fmtLimit(d.networksLimit);
+  const routersLim = fmtLimit(d.routersLimit);
+  const portsLim = fmtLimit(d.portsLimit);
+  $('#nets').text(String(d.networksUsed||0) + (netsLim? (' / '+netsLim):''));
+  $('#routers').text(String(d.routersUsed||0) + (routersLim? (' / '+routersLim):''));
+  $('#ports').text(String(d.portsUsed||0) + (portsLim? (' / '+portsLim):''));
+
+  drawPie('pie-inst', d.instancesUsed, d.instancesLimit);
+  drawPie('pie-cores', d.coresUsed, d.coresLimit);
+  drawPie('pie-ram', d.ramUsedMB, d.ramLimitMB);
+  drawPie('pie-fips', d.floatingIpsUsed, d.floatingIpsLimit);
+  drawPie('pie-secg', d.securityGroupsUsed, d.securityGroupsLimit);
+  drawPie('pie-vols', d.volumesUsed, d.volumesLimit);
+  drawPie('pie-gbs', d.gigabytesUsed, d.gigabytesLimit);
+  drawPie('pie-snaps', d.snapshotsUsed, d.snapshotsLimit);
+});
+
+layui.use('laydate', function(){
+  var laydate = layui.laydate;
+  laydate.render({ elem:'#range', range:true });
+});
+
+$('#btnRange').on('click', function(){
+  var v = $('#range').val(); if(!v){ $('#usageMsg').text('请选择日期范围'); return; }
+  var parts = v.split(' - '); if(parts.length!==2){ $('#usageMsg').text('日期格式不正确'); return; }
+  var start = parts[0] + 'T00:00:00';
+  var end   = parts[1] + 'T23:59:59';
+  $.get('/overview/usage', {start:start, end:end}, function(resp){
+    if(resp.code!==0){ $('#usageMsg').text(resp.msg||'查询失败'); return; }
+    var d = resp.data || {}; $('#usageMsg').text(d.supported? '':'该环境未启用或无权限');
+    $('#u_vcpu').text((d.vcpuHours||0).toFixed(2));
+    $('#u_ram').text((d.ramMbHours||0).toFixed(2));
+    $('#u_total').text((d.totalHours||0).toFixed(2));
+    $('#u_srv').text(d.serverCount||0);
+  });
+});
+</script>
+</body>
+</html>

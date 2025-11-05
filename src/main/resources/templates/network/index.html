@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>网络 (Neutron)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/lib/layui-v2.6.3/css/layui.css" media="all">
+    <link rel="stylesheet" href="/css/public.css" media="all">
+    <style>.page{padding:12px}</style>
+</head>
+<body>
+<div class="layuimini-container">
+<div class="layuimini-main page">
+    <table class="layui-hide" id="tbl" lay-filter="tblFilter"></table>
+</div>
+</div>
+
+<script src="/lib/layui-v2.6.3/layui.js"></script>
+<script th:inline="none">
+layui.use(['table'], function(){
+  const table = layui.table, $ = layui.$;
+
+  table.render({
+    elem:'#tbl', url:'/network/list', method:'get', page:false,
+    cols:[[ 
+      {field:'name', title:'网络名称', minWidth:160},
+      {field:'id', title:'ID', minWidth:240},
+      {field:'shared', title:'共享', width:80, templet:d=> d.shared?'是':'否'},
+      {field:'adminUp', title:'管理启用', width:100, templet:d=> d.adminUp?'是':'否'},
+      {field:'external', title:'外部网络', width:100, templet:d=> d.external?'是':'否'},
+      {field:'subnets', title:'子网', minWidth:260, templet:d=> (d.subnets||[]).map(s=> `${s.name||''}(${s.cidr})`).join('<br>')}
+    ]]
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>Swift 对象存储</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/lib/layui-v2.6.3/layui.css" media="all">
+    <link rel="stylesheet" href="/css/public.css" media="all">
+    <style>
+        .layout{display:flex;min-height:100vh}
+        .sider{width:200px;background:#f7f7f7;border-right:1px solid #eee}
+        .sider .logo{padding:16px;text-align:center;font-weight:600}
+        .sider a{display:block;padding:10px 16px;color:#333;text-decoration:none}
+        .sider a:hover,.sider a.active{background:#e6f7ff;color:#1e9fff}
+        .page{padding:12px;flex:1}
+        .panel{border:1px solid #eee;border-radius:6px;overflow:hidden}
+        .panel .hd{padding:10px;background:#f7f7f7;border-bottom:1px solid #eee}
+        .panel .bd{padding:10px}
+        .flex{display:flex;gap:12px}
+        .left{width:300px}
+        .right{flex:1}
+        .item{padding:6px 8px;border-bottom:1px dashed #eee;display:flex;justify-content:space-between}
+        .item:last-child{border-bottom:none}
+        .muted{color:#999}
+        .breadcrumb{margin:6px 0;color:#666}
+        .breadcrumb a{color:#1e9fff;text-decoration:none;margin-right:6px}
+        .toolbar{display:flex;gap:8px;align-items:center}
+        .table thead th,.table tbody td{padding:8px;border-bottom:1px solid #f0f0f0}
+        .empty{padding:16px;color:#999;text-align:center}
+    </style>
+    <script src="/lib/layui-v2.6.3/layui.js"></script>
+</head>
+<body>
+<div class="layout">
+  <div class="sider">
+    <div class="logo">控制台</div>
+    <a href="/overview">概况</a>
+    <a class="active" href="/swift">对象存储</a>
+    <a href="/compute">计算</a>
+    <a href="/volume">卷</a>
+    <a href="/network">网络</a>
+    <a href="/catalog/list">访问 API</a>
+  </div>
+  <div class="page">
+    <div class="flex">
+      <div class="left panel">
+        <div class="hd">
+          <div class="toolbar">
+            <b>容器</b>
+            <input id="cFilter" class="layui-input" placeholder="搜索容器" style="height:30px;max-width:160px">
+            <button id="btnCreate" class="layui-btn layui-btn-sm">新建容器</button>
+          </div>
+        </div>
+        <div class="bd" id="containers"></div>
+      </div>
+
+      <div class="right panel">
+        <div class="hd">
+          <div class="toolbar">
+            <b>对象</b>
+            <span id="currentC" class="muted"></span>
+            <span id="crumb" class="breadcrumb"></span>
+            <button id="btnUpload" class="layui-btn layui-btn-sm">上传</button>
+            <button id="btnRefresh" class="layui-btn layui-btn-primary layui-btn-sm">刷新</button>
+          </div>
+        </div>
+        <div class="bd">
+          <table class="table" style="width:100%">
+            <thead><tr><th style="width:50%">名称</th><th>大小</th><th>修改时间</th><th style="width:160px">操作</th></tr></thead>
+            <tbody id="objBody"></tbody>
+          </table>
+          <div id="empty" class="empty" style="display:none">暂无对象</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script th:inline="none">
+const $ = layui.$;
+let currentC = null;
+let currentPrefix = '';
+
+function toast(msg){ layui.layer.msg(msg || 'ok'); }
+function fmtSize(n){ if(n==null) return ''; const kb=1024, mb=kb*1024, gb=mb*1024; if(n>=gb) return (n/gb).toFixed(2)+' GB'; if(n>=mb) return (n/mb).toFixed(2)+' MB'; if(n>=kb) return (n/kb).toFixed(2)+' KB'; return n+' B'; }
+function fmtTime(s){ if(!s) return ''; const d = new Date(s); return isNaN(d.getTime())? s : d.toLocaleString(); }
+
+function loadContainers(){
+  $.get('/swift/containers', function(resp){
+    if(resp.code!==0){ toast(resp.msg); return; }
+    const kw = ($('#cFilter').val()||'').toLowerCase();
+    const box = $('#containers'); box.empty();
+    const arr = (resp.data||[]).filter(n=> !kw || (n||'').toLowerCase().includes(kw));
+    if(arr.length===0){ box.append('<div class="empty">暂无容器</div>'); return; }
+    arr.forEach(n=>{
+      const el = $('<div class="item">\n  <span>'+n+'</span>\n  <div>\n    <button class="layui-btn layui-btn-primary layui-btn-xs btn-open">打开</button>\n  </div>\n</div>');
+      el.find('.btn-open').on('click', ()=> selectContainer(n));
+      box.append(el);
+    });
+  })
+}
+
+function setBreadcrumb(){
+  const crumb = $('#crumb'); crumb.empty();
+  if(!currentC){ return; }
+  const parts = (currentPrefix||'').split('/').filter(Boolean);
+  let path = '';
+  const root = $('<a href="#">'+ currentC +'</a>');
+  root.on('click', function(){ currentPrefix=''; loadObjects(); });
+  crumb.append(root);
+  parts.forEach((p,i)=>{
+    path += (i===0? '' : '/') + p;
+    crumb.append(' / ');
+    const a = $('<a href="#">'+p+'</a>');
+    a.on('click', function(){ currentPrefix = path + '/'; loadObjects(); });
+    crumb.append(a);
+  });
+}
+
+function loadObjects(){
+  if(!currentC){ $('#objBody').empty(); $('#empty').show(); return; }
+  setBreadcrumb();
+  $.get('/swift/objects.detail', {container: currentC, prefix: currentPrefix}, function(resp){
+    if(resp.code!==0){ toast(resp.msg); return; }
+    const body = $('#objBody'); body.empty();
+    const list = resp.data||[];
+    // 计算当前层级的文件与文件夹
+    const folders = new Set();
+    const files = [];
+    list.forEach(o=>{
+      const name = o.name || '';
+      const rest = name.substring((currentPrefix||'').length);
+      const slash = rest.indexOf('/');
+      if(slash>=0){ folders.add(rest.substring(0, slash)); }
+      else { files.push(o); }
+    });
+    // 渲染文件夹
+    Array.from(folders).sort((a,b)=>a.localeCompare(b)).forEach(dir=>{
+      const tr = $('<tr>\n<td>📁 <a href="#">'+dir+'</a></td>\n<td></td>\n<td></td>\n<td></td>\n</tr>');
+      tr.find('a').on('click', function(){ currentPrefix = (currentPrefix||'') + dir + '/'; loadObjects(); });
+      body.append(tr);
+    });
+    // 渲染文件
+    files.sort((a,b)=> (a.name||'').localeCompare(b.name||'')).forEach(o=>{
+      const url = '/swift/download?container='+encodeURIComponent(currentC)+'&object='+encodeURIComponent(o.name);
+      const tr = $('<tr>\n<td>📄 '+ (o.name? o.name.substring((currentPrefix||'').length):'') +'</td>\n<td>'+ fmtSize(o.sizeBytes) +'</td>\n<td>'+ fmtTime(o.lastModified) +'</td>\n<td>\n  <a class="layui-btn layui-btn-normal layui-btn-xs" href="'+url+'">下载</a>\n  <button class="layui-btn layui-btn-danger layui-btn-xs">删除</button>\n</td>\n</tr>');
+      tr.find('button').on('click', function(){ delObject(currentC, o.name); });
+      body.append(tr);
+    });
+    $('#empty').toggle(list.length===0);
+  });
+}
+
+function selectContainer(name){
+  currentC = name; currentPrefix=''; $('#currentC').text('（当前：'+name+'）'); loadObjects();
+}
+
+function delObject(c,o){
+  $.ajax({url:'/swift/object', type:'DELETE', data:{container:c, object:o}}).done(function(resp){
+    if(resp.code===0){ toast('已删除'); loadObjects(); } else { toast(resp.msg); }
+  })
+}
+
+$('#cFilter').on('input', loadContainers);
+
+$('#btnCreate').on('click', function(){
+  layui.layer.prompt({title:'新建容器', formType:0}, function(value, index){
+    if(!value){ toast('容器名不能为空'); return; }
+    $.post('/swift/containers', {name:value}).done(function(resp){
+      if(resp.code===0){ toast('已创建'); loadContainers(); } else toast(resp.msg);
+      layui.layer.close(index);
+    })
+  });
+});
+
+$('#btnUpload').on('click', function(){
+  if(!currentC){ toast('请先选择容器'); return; }
+  const html = '<div style="padding:10px">\n  <input type="file" id="dlgFile" class="layui-input">\n  <div class="muted" style="margin-top:6px">上传到：'+ (currentPrefix||'/') +'</div>\n</div>';
+  const idx = layui.layer.open({type:1, title:'上传对象', area:['400px','200px'], content: html, btn:['上传','取消'], yes: function(){
+      const f = document.getElementById('dlgFile').files[0]; if(!f){ toast('请选择文件'); return; }
+      const fd = new FormData(); fd.append('container', currentC); fd.append('prefix', currentPrefix); fd.append('file', f);
+      $.ajax({url:'/swift/upload', method:'POST', data:fd, processData:false, contentType:false}).done(function(resp){
+        if(resp.code===0){ toast('上传成功'); loadObjects(); layui.layer.close(idx);} else { toast(resp.msg); }
+      })
+    }});
+});
+
+$('#btnRefresh').on('click', loadObjects);
+
+// 初始化
+loadContainers();
+</script>
+</body>
+</html>

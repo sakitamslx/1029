@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>卷 (Cinder)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/lib/layui-v2.6.3/css/layui.css" media="all">
+    <link rel="stylesheet" href="/css/public.css" media="all">
+    <style>.page{padding:12px}</style>
+</head>
+<body>
+<div class="layuimini-container">
+<div class="layuimini-main page">
+
+    <div class="layui-form" style="margin-bottom:10px;">
+        <div class="layui-inline"><input id="vname" class="layui-input" placeholder="卷名称"></div>
+        <div class="layui-inline" style="width:120px"><input id="vsize" class="layui-input" placeholder="大小(GB)" type="number" min="1"></div>
+        <div class="layui-inline"><button class="layui-btn" id="btnCreate">创建卷</button></div>
+    </div>
+
+    <table class="layui-hide" id="tbl" lay-filter="tblFilter"></table>
+</div>
+</div>
+
+<script src="/lib/layui-v2.6.3/layui.js"></script>
+<script th:inline="none">
+layui.use(['table','layer'], function(){
+  const table = layui.table, layer = layui.layer, $ = layui.$;
+
+  function reload(){ table.reload('tbl'); }
+
+  table.render({
+    elem:'#tbl', url:'/volume/list', method:'get', page:false,
+    cols:[[ 
+      {field:'name', title:'名称', minWidth:160},
+      {field:'id', title:'ID', minWidth:240},
+      {field:'size', title:'大小(GB)', width:100},
+      {field:'status', title:'状态', width:120},
+      {field:'bootable', title:'可启动', width:90, templet:d=> d.bootable? '是':'否'},
+      {field:'created', title:'创建时间', width:170},
+      {title:'操作', width:120, templet:d=>`<button class="layui-btn layui-btn-danger layui-btn-xs" lay-event="del">删除</button>`}
+    ]]
+  });
+
+  $('#btnCreate').on('click', function(){
+    const name = $('#vname').val();
+    const size = parseInt($('#vsize').val()||'0');
+    $.post('/volume/create', {name, size}).done(function(resp){
+      if(resp.code===0){ layer.msg('创建成功'); reload(); }
+      else layer.msg(resp.msg||'失败');
+    })
+  });
+
+  table.on('tool(tblFilter)', function(obj){
+    if(obj.event==='del'){
+      $.ajax({url:'/volume/'+obj.data.id, type:'DELETE'}).done(function(resp){
+        if(resp.code===0){ layer.msg('已删除'); reload(); } else layer.msg(resp.msg||'失败');
+      })
+    }
+  });
+});
+</script>
+</body>
+</html>
